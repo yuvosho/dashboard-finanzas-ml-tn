@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conexiones — Dashboard Finanzas</title>
+<style>
+  :root{ --bg:#f9fafb; --surface:#fff; --surface2:#f3f4f6; --border:#e5e7eb; --text:#111827; --text-muted:#6b7280; --green:#059669; --green-bg:#ecfdf5; --red:#dc2626; --blue:#4f46e5; }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px;line-height:1.5;}
+  .wrap{max-width:760px;margin:0 auto;}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;}
+  h1{font-size:22px;font-weight:800;letter-spacing:-0.02em;}
+  .back{font-size:13px;color:var(--blue);text-decoration:none;font-weight:600;}
+  .sub{font-size:14px;color:var(--text-muted);margin-bottom:20px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px;}
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+  .card-title{font-size:16px;font-weight:700;}
+  .pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;}
+  .pill.on{background:var(--green-bg);color:var(--green);}
+  .pill.off{background:#fef2f2;color:var(--red);}
+  .meta{font-size:13px;color:var(--text-muted);margin:8px 0 14px;}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;transition:all .15s;}
+  .btn:hover{background:var(--surface2);}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .btn.primary:hover{filter:brightness(1.08);}
+  .warn{font-size:12px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-top:10px;}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px;}
+  .syncbar{margin-top:8px;}
+  #msg{font-size:13px;font-weight:600;color:var(--green);margin-left:8px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Conexiones</h1>
+    <a class="back" href="/">← Volver al dashboard</a>
+  </div>
+  <p class="sub">Conectá tus cuentas de MercadoLibre y TiendaNube para que el dashboard traiga tus ventas y comisiones reales.</p>
+
+  <div id="cards">
+    <div class="card"><div class="meta">Cargando estado de conexiones...</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Sincronizar</div>
+    <p class="meta">Trae las ventas del mes en curso desde ML y TN y actualiza el dashboard.</p>
+    <div class="syncbar">
+      <button class="btn primary" id="syncBtn" onclick="runSync()">↻ Sincronizar mes actual</button>
+      <span id="msg"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+const token = localStorage.getItem('valsho_token') || '';
+async function authFetch(url, opts={}){
+  const headers = {...(opts.headers||{})};
+  if(token) headers['Authorization'] = 'Bearer ' + token;
+  const r = await fetch(url, {...opts, headers});
+  if(r.status === 401){ window.location.href = '/'; throw new Error('No autorizado'); }
+  return r;
+}
+function channelCard(name, key, st){
+  const on = st.connected;
+  return `<div class="card">
+    <div class="card-head">
+      <span class="card-title">${name}</span>
+      <span class="pill ${on?'on':'off'}">${on?'Conectado':'No conectado'}</span>
+    </div>
+    <div class="meta">${key==='ml'
+      ? ('Seller: ' + (st.seller_id || '—'))
+      : ('Tienda: ' + (st.store_id || '—'))}</div>
+    ${!st.client_configured
+      ? `<div class="warn">Faltan las credenciales de la app (client_id/secret/redirect) en el <code>.env</code>. Configuralas y reiniciá antes de conectar.</div>`
+      : `<div class="row">
+           <a class="btn ${on?'':'primary'}" href="${st.authorize_url}">${on?'Reconectar':'Conectar'} ${name}</a>
+         </div>`}
+  </div>`;
+}
+async function load(){
+  try{
+    const r = await authFetch('/api/v1/connections/status');
+    const d = await r.json();
+    document.getElementById('cards').innerHTML =
+      channelCard('MercadoLibre','ml',d.mercadolibre) +
+      channelCard('TiendaNube','tn',d.tiendanube);
+  }catch(e){
+    document.getElementById('cards').innerHTML = '<div class="card"><div class="meta" style="color:var(--red)">No se pudo cargar el estado.</div></div>';
+  }
+}
+async function runSync(){
+  const btn = document.getElementById('syncBtn'); const msg = document.getElementById('msg');
+  btn.disabled = true; btn.textContent = 'Sincronizando...'; msg.textContent='';
+  try{
+    await authFetch('/api/v1/sync/all', {method:'POST'});
+    msg.textContent = '✓ Sincronización iniciada';
+  }catch(e){ msg.style.color='var(--red)'; msg.textContent = 'Error al sincronizar'; }
+  finally{ btn.disabled=false; btn.textContent='↻ Sincronizar mes actual'; setTimeout(()=>msg.textContent='',5000); }
+}
+load();
+</script>
+</body>
+</html>
